@@ -37,6 +37,79 @@ class ProductoAPILecturaTests(TestCase):
         self.assertEqual(inexistente.status_code, 404)
 
 
+class ProductoAPIEscrituraTests(TestCase):
+    def setUp(self):
+        self.producto = Producto.objects.create(
+            nombre='Sierra API',
+            categoria='Herramientas Eléctricas',
+            precio=80000,
+            stock=5,
+        )
+
+    def test_post_crea_producto_valido(self):
+        response = self.client.post(
+            '/api/productos/',
+            {
+                'nombre': 'Taladro nuevo',
+                'categoria': 'Herramientas Eléctricas',
+                'precio': 50000,
+                'stock': 10,
+            },
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(Producto.objects.filter(nombre='Taladro nuevo').exists())
+
+    def test_post_rechaza_datos_invalidos(self):
+        response = self.client.post(
+            '/api/productos/',
+            {'nombre': 'ab', 'categoria': 'x', 'precio': -1, 'stock': -2},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('nombre', response.json())
+        self.assertIn('categoria', response.json())
+        self.assertIn('precio', response.json())
+        self.assertIn('stock', response.json())
+
+    def test_put_actualiza_producto(self):
+        response = self.client.put(
+            f'/api/productos/{self.producto.id}/',
+            {
+                'nombre': 'Sierra actualizada',
+                'categoria': 'Herramientas Eléctricas',
+                'precio': 85000,
+                'stock': 7,
+                'imagen': self.producto.imagen,
+            },
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.nombre, 'Sierra actualizada')
+        self.assertEqual(self.producto.stock, 7)
+
+    def test_patch_actualiza_producto_parcialmente(self):
+        response = self.client.patch(
+            f'/api/productos/{self.producto.id}/',
+            {'precio': 90000},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.precio, 90000)
+
+    def test_delete_elimina_producto(self):
+        response = self.client.delete(f'/api/productos/{self.producto.id}/')
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Producto.objects.filter(id=self.producto.id).exists())
+
+
 class CatalogoCategoriasTests(TestCase):
     def setUp(self):
         Producto.objects.create(
