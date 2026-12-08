@@ -1,7 +1,10 @@
 from django.urls import path
 from . import views
+from .api_views import ProductoDetailAPIView, ProductoListAPIView
 
 urlpatterns = [
+    path('api/productos/', ProductoListAPIView.as_view(), name='api_producto_list'),
+    path('api/productos/<int:pk>/', ProductoDetailAPIView.as_view(), name='api_producto_detail'),
     path('', views.lista_productos, name='lista_productos'),
     path('login/', views.login_view, name='login'),
     path('register/', views.register_view, name='register'),

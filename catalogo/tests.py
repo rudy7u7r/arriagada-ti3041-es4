@@ -12,6 +12,31 @@ from poblar import URL_IMAGENES, URLS_IMAGENES_ANTERIORES, poblar_productos, pro
 from .models import ConsultaCliente, Producto
 
 
+class ProductoAPILecturaTests(TestCase):
+    def setUp(self):
+        self.producto = Producto.objects.create(
+            nombre='Taladro API',
+            categoria='Herramientas Eléctricas',
+            precio=45990,
+            stock=4,
+        )
+
+    def test_api_lista_productos_responde_json(self):
+        response = self.client.get('/api/productos/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/json')
+        self.assertEqual(response.json()[0]['nombre'], 'Taladro API')
+
+    def test_api_detalle_existente_y_inexistente(self):
+        existente = self.client.get(f'/api/productos/{self.producto.id}/')
+        inexistente = self.client.get('/api/productos/999999/')
+
+        self.assertEqual(existente.status_code, 200)
+        self.assertEqual(existente.json()['id'], self.producto.id)
+        self.assertEqual(inexistente.status_code, 404)
+
+
 class CatalogoCategoriasTests(TestCase):
     def setUp(self):
         Producto.objects.create(
