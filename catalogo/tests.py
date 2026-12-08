@@ -6,6 +6,7 @@ from PIL import Image
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.contrib.auth.models import User
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from poblar import URL_IMAGENES, URLS_IMAGENES_ANTERIORES, poblar_productos, productos_ferreteria
 
@@ -39,6 +40,13 @@ class ProductoAPILecturaTests(TestCase):
 
 class ProductoAPIEscrituraTests(TestCase):
     def setUp(self):
+        self.superusuario = User.objects.create_superuser(
+            username='admin-api',
+            email='admin-api@example.com',
+            password='clave-segura-api',
+        )
+        refresh = RefreshToken.for_user(self.superusuario)
+        self.authorization = f'Bearer {refresh.access_token}'
         self.producto = Producto.objects.create(
             nombre='Sierra API',
             categoria='Herramientas Eléctricas',
@@ -56,6 +64,7 @@ class ProductoAPIEscrituraTests(TestCase):
                 'stock': 10,
             },
             content_type='application/json',
+            HTTP_AUTHORIZATION=self.authorization,
         )
 
         self.assertEqual(response.status_code, 201)
@@ -66,6 +75,7 @@ class ProductoAPIEscrituraTests(TestCase):
             '/api/productos/',
             {'nombre': 'ab', 'categoria': 'x', 'precio': -1, 'stock': -2},
             content_type='application/json',
+            HTTP_AUTHORIZATION=self.authorization,
         )
 
         self.assertEqual(response.status_code, 400)
@@ -85,6 +95,7 @@ class ProductoAPIEscrituraTests(TestCase):
                 'imagen': self.producto.imagen,
             },
             content_type='application/json',
+            HTTP_AUTHORIZATION=self.authorization,
         )
 
         self.assertEqual(response.status_code, 200)
@@ -97,6 +108,7 @@ class ProductoAPIEscrituraTests(TestCase):
             f'/api/productos/{self.producto.id}/',
             {'precio': 90000},
             content_type='application/json',
+            HTTP_AUTHORIZATION=self.authorization,
         )
 
         self.assertEqual(response.status_code, 200)
@@ -104,10 +116,78 @@ class ProductoAPIEscrituraTests(TestCase):
         self.assertEqual(self.producto.precio, 90000)
 
     def test_delete_elimina_producto(self):
-        response = self.client.delete(f'/api/productos/{self.producto.id}/')
+        response = self.client.delete(
+            f'/api/productos/{self.producto.id}/',
+            HTTP_AUTHORIZATION=self.authorization,
+        )
 
         self.assertEqual(response.status_code, 204)
         self.assertFalse(Producto.objects.filter(id=self.producto.id).exists())
+
+
+class ProductoJWTTests(TestCase):
+    def setUp(self):
+        self.superusuario = User.objects.create_superuser(
+            username='jwt-admin',
+            email='jwt-admin@example.com',
+            password='clave-jwt-segura',
+        )
+
+    def test_obtiene_y_refresca_tokens(self):
+        respuesta_token = self.client.post(
+            '/api/token/',
+            {'username': 'jwt-admin', 'password': 'clave-jwt-segura'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(respuesta_token.status_code, 200)
+        tokens = respuesta_token.json()
+        self.assertIn('access', tokens)
+        self.assertIn('refresh', tokens)
+
+        respuesta_refresh = self.client.post(
+            '/api/token/refresh/',
+            {'refresh': tokens['refresh']},
+            content_type='application/json',
+        )
+        self.assertEqual(respuesta_refresh.status_code, 200)
+        self.assertIn('access', respuesta_refresh.json())
+
+    def test_escritura_sin_token_responde_401(self):
+        respuesta = self.client.post(
+            '/api/productos/',
+            {
+                'nombre': 'Producto sin token',
+                'categoria': 'Herramientas',
+                'precio': 1000,
+                'stock': 1,
+            },
+            content_type='application/json',
+        )
+
+        self.assertEqual(respuesta.status_code, 401)
+
+    def test_escritura_con_token_responde_201(self):
+        refresh = RefreshToken.for_user(self.superusuario)
+        respuesta = self.client.post(
+            '/api/productos/',
+            {
+                'nombre': 'Producto con token',
+                'categoria': 'Herramientas',
+                'precio': 2000,
+                'stock': 3,
+            },
+            content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {refresh.access_token}',
+        )
+
+        self.assertEqual(respuesta.status_code, 201)
+        self.assertTrue(Producto.objects.filter(nombre='Producto con token').exists())
+
+    def test_lectura_sigue_siendo_publica(self):
+        respuesta = self.client.get('/api/productos/')
+
+        self.assertEqual(respuesta.status_code, 200)
 
 
 class CatalogoCategoriasTests(TestCase):
